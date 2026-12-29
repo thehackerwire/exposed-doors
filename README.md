@@ -186,4 +186,4 @@ Contributions and ideas are welcome in [Discussions](https://github.com/thehacke
 
 ## License
 
-[MIT](LICENSE) © 2026 [The Hacker Wire](https://thehackerwire.com)
+[MIT](LICENSE) © 2026 - 2027 [The Hacker Wire](https://thehackerwire.com)
