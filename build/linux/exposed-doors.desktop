@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Exposed Doors
+Comment=What does this machine expose? Listening ports, firewall, shares and UPnP - scored.
+Categories=System;Security;Network;
+Icon=exposed-doors
+Exec=exposed-doors
+Terminal=false
+StartupWMClass=exposed-doors

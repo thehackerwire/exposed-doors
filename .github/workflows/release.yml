@@ -1,0 +1,106 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  WAILS_VERSION: v2.17.7
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+      - name: Build universal binary
+        run: wails build -platform darwin/universal -clean
+      - name: Package
+        run: |
+          cd build/bin
+          ditto -c -k --keepParent exposed-doors.app exposed-doors-darwin-universal.zip
+          hdiutil create -volname "Exposed Doors" -srcfolder exposed-doors.app -ov -format UDZO exposed-doors-darwin-universal.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exposed-doors-macos
+          path: |
+            build/bin/exposed-doors-darwin-universal.zip
+            build/bin/exposed-doors-darwin-universal.dmg
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install webkit dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+      - name: Build
+        run: wails build -platform linux/amd64 -clean
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exposed-doors-linux
+          path: |
+            build/bin/*.AppImage
+            build/bin/*.deb
+            build/bin/exposed-doors
+
+  windows:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install cross compiler
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+      - name: Build
+        run: wails build -platform windows/amd64 -clean
+      - name: Package
+        run: |
+          cd build/bin
+          zip -j exposed-doors-windows-amd64.zip exposed-doors.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exposed-doors-windows
+          path: build/bin/exposed-doors-windows-amd64.zip
+
+  release:
+    needs: [macos, linux, windows]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate checksums
+        run: |
+          cd dist
+          shasum -a 256 * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
