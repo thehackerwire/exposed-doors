@@ -625,15 +625,16 @@ Requirements: Go 1.26+, Node.js 20+, the [Wails v2 CLI](https://wails.io/docs/ge
 git clone https://github.com/thehackerwire/exposed-doors
 cd exposed-doors
 
-wails build                        # production build -> build/bin/
+wails build                        # production build -> build/bin/ (also creates frontend/dist)
 wails build -platform darwin/universal
 wails dev                          # hot-reload development (Go + frontend)
 
-go test ./...                      # includes the AppleScript compilation test
-go vet ./... && GOOS=linux go vet ./internal/... && GOOS=windows go vet ./internal/...
+go vet ./... && go test ./...      # after a build: the Go binary embeds frontend/dist,
+                                   # so vet/test need it to exist (fresh clones don't have it)
+GOOS=linux go vet ./internal/... && GOOS=windows go vet ./internal/...
 
-cd frontend && npm run check       # svelte-check (0 errors expected)
-cd frontend && npm run dev         # UI with mock backend at http://127.0.0.1:5173
+cd frontend && npm ci && npm run check   # svelte-check (0 errors expected)
+cd frontend && npm run dev               # UI with mock backend at http://127.0.0.1:5173
 ```
 
 ### Code map
