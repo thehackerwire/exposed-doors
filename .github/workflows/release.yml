@@ -4,9 +4,7 @@ on:
   push:
     tags:
       - 'v*'
-
-permissions:
-  contents: write
+  workflow_dispatch:
 
 env:
   WAILS_VERSION: v2.17.7
@@ -29,11 +27,16 @@ jobs:
       - name: Package
         run: |
           cd build/bin
-          ditto -c -k --keepParent exposed-doors.app exposed-doors-darwin-universal.zip
-          hdiutil create -volname "Exposed Doors" -srcfolder exposed-doors.app -ov -format UDZO exposed-doors-darwin-universal.dmg
+          mv exposed-doors.app "Exposed Doors.app"
+          ditto -c -k --keepParent "Exposed Doors.app" exposed-doors-darwin-universal.zip
+          rm -rf dmg && mkdir dmg
+          mv "Exposed Doors.app" dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "Exposed Doors" -srcfolder dmg -ov -format UDZO exposed-doors-darwin-universal.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: exposed-doors-macos
+          if-no-files-found: error
           path: |
             build/bin/exposed-doors-darwin-universal.zip
             build/bin/exposed-doors-darwin-universal.dmg
@@ -54,12 +57,55 @@ jobs:
         run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
       - name: Build
         run: wails build -platform linux/amd64 -clean
+      - name: Package (.deb and .AppImage)
+        run: |
+          set -euo pipefail
+          NAME=exposed-doors
+          VERSION="$(jq -r .info.productVersion wails.json)"
+          BIN=build/bin/$NAME
+
+          PKG=$BIN-linux-amd64
+          rm -rf "$PKG"
+          mkdir -p "$PKG/DEBIAN" "$PKG/usr/bin" "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/512x512/apps"
+          install -m 755 "$BIN" "$PKG/usr/bin/$NAME"
+          install -m 644 build/linux/$NAME.desktop "$PKG/usr/share/applications/$NAME.desktop"
+          install -m 644 build/appicon.png "$PKG/usr/share/icons/hicolor/512x512/apps/$NAME.png"
+          cat > "$PKG/DEBIAN/control" <<EOF
+          Package: $NAME
+          Version: $VERSION
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: The Hacker Wire <support@thehackerwire.com>
+          Description: What does this machine expose? Audit listening ports, firewall, shares
+           and UPnP devices, and score how open the host is. Desktop app and CLI.
+          EOF
+          dpkg-deb --build --root-owner-group "$PKG" "$BIN-linux-amd64.deb"
+
+          APPDIR=$BIN.AppDir
+          rm -rf "$APPDIR"
+          mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/512x512/apps"
+          install -m 755 "$BIN" "$APPDIR/usr/bin/$NAME"
+          install -m 644 build/linux/$NAME.desktop "$APPDIR/$NAME.desktop"
+          install -m 644 build/linux/$NAME.desktop "$APPDIR/usr/share/applications/$NAME.desktop"
+          install -m 644 build/appicon.png "$APPDIR/$NAME.png"
+          install -m 644 build/appicon.png "$APPDIR/usr/share/icons/hicolor/512x512/apps/$NAME.png"
+          printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/%s" "$@"\n' "$NAME" > "$APPDIR/AppRun"
+          chmod +x "$APPDIR/AppRun"
+
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ./appimagetool --appimage-extract >/dev/null
+          ./squashfs-root/AppRun "$APPDIR" "$BIN-linux-amd64.AppImage"
+
+          ls -la build/bin
       - uses: actions/upload-artifact@v4
         with:
           name: exposed-doors-linux
+          if-no-files-found: error
           path: |
-            build/bin/*.AppImage
-            build/bin/*.deb
+            build/bin/exposed-doors-linux-amd64.AppImage
+            build/bin/exposed-doors-linux-amd64.deb
             build/bin/exposed-doors
 
   windows:
@@ -85,12 +131,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: exposed-doors-windows
+          if-no-files-found: error
           path: build/bin/exposed-doors-windows-amd64.zip
 
   release:
     needs: [macos, linux, windows]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -100,7 +149,26 @@ jobs:
         run: |
           cd dist
           shasum -a 256 * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
+          name: Exposed Doors ${{ github.ref_name }}
           files: dist/*
           generate_release_notes: true
+          body: |
+            **What does this machine expose?** Exposed Doors maps every listening port, names the process behind it, checks the firewall, lists file shares and UPnP devices, and scores how open the host is. Desktop app **and** CLI for macOS, Linux and Windows. No agents, no cloud, no telemetry.
+
+            | Platform | Download |
+            |---|---|
+            | macOS (Apple Silicon + Intel) | `exposed-doors-darwin-universal.dmg` (or `.zip`) |
+            | Linux (amd64) | `exposed-doors-linux-amd64.AppImage` or `.deb`, plus the bare CLI binary |
+            | Windows (amd64) | `exposed-doors-windows-amd64.zip` (portable, no installer) |
+
+            Checksums for every file are in `SHA256SUMS.txt`.
+
+            **Notes**
+            - The macOS build is not signed or notarised. On first launch, right-click the app and choose **Open**. To clear the warning for good: `xattr -dr com.apple.quarantine "/Applications/Exposed Doors.app"`.
+            - Linux packages need GTK 3 and WebKitGTK 4.0 (`libgtk-3-0`, `libwebkit2gtk-4.0-1`).
+            - The CLI is the same binary: `exposed-doors --scan -format json`.
+
+            Full documentation: [docs/help.md](https://github.com/thehackerwire/exposed-doors/blob/main/docs/help.md)
