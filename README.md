@@ -54,27 +54,50 @@ Built for sysadmins hardening a laptop, auditors who need an exportable snapshot
 
 ## Install
 
-### Download
+Exposed Doors is currently distributed as **source code** (signed prebuilt releases are planned for a future version).
 
-Grab the build for your platform from the [Releases](https://github.com/thehackerwire/exposed-doors/releases) page:
+### CLI (Go)
 
-| Platform | Artifact |
-|---|---|
-| macOS (Apple Silicon + Intel) | `exposed-doors-darwin-universal.dmg` or `.zip` |
-| Linux (amd64) | `.AppImage` or `.deb` |
-| Windows (amd64) | `exposed-doors-windows-amd64.zip` (portable, no installer) |
-
-Every release ships a `SHA256SUMS.txt`.
-
-> **macOS note:** the first scan asks for permission to discover devices on your local network. That prompt comes from SSDP discovery; nothing leaves your LAN.
-
-### Go
+Install the command-line scanner with a single command. Only [Go 1.26+](https://go.dev/dl) is required — no Node.js, Wails, or WebKit dependencies:
 
 ```bash
 go install github.com/thehackerwire/exposed-doors@latest
 ```
 
-This installs the CLI. Build the desktop app with `wails build` (see below).
+Make sure `$(go env GOPATH)/bin` is in your `PATH`, then run `exposed-doors --scan`.
+
+### Desktop app (build from source)
+
+**Prerequisites:**
+
+- [Go 1.26+](https://go.dev/dl)
+- [Node.js 20+](https://nodejs.org)
+- [Wails v2 CLI](https://wails.io/docs/gettingstarted/installation): `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
+- Platform webview toolchain:
+  - **macOS:** Xcode Command Line Tools (`xcode-select --install`)
+  - **Linux (Debian/Ubuntu):** `sudo apt install libgtk-3-dev libwebkit2gtk-4.0-dev`
+  - **Linux (Fedora):** `sudo dnf install gtk3-devel webkit2gtk4.0-devel`
+  - **Windows:** [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (pre-installed on current Windows 10/11)
+
+**Build and run:**
+
+```bash
+git clone https://github.com/thehackerwire/exposed-doors.git
+cd exposed-doors
+wails build
+```
+
+This creates the desktop app in `build/bin/`:
+
+| Platform | Output |
+|---|---|
+| macOS | `build/bin/exposed-doors.app` |
+| Linux | `build/bin/exposed-doors` |
+| Windows | `build/bin/exposed-doors.exe` |
+
+The desktop binary also includes the full CLI (`--scan`, `--version`, etc.).
+
+> **macOS note:** the first scan asks for permission to discover devices on your local network. That prompt comes from SSDP discovery; nothing leaves your LAN.
 
 ## CLI usage
 
@@ -155,18 +178,14 @@ Settings and the last report live in `exposed-doors/` under your user config dir
 
 Exposed Doors reads local system tables (`procfs`, `netstat`, `sysctl`, WMI) and sends SSDP M-SEARCH probes to your own subnet. It makes **no outbound connections**, uploads nothing, and the only links it opens are to this repository and [thehackerwire.com](https://thehackerwire.com).
 
-## Build from source
-
-Requirements: [Go 1.26+](https://go.dev/dl), [Node.js 20+](https://nodejs.org), the [Wails v2 CLI](https://wails.io/docs/gettingstarted/installation) and the platform webview (WebKit on macOS, WebKitGTK on Linux, WebView2 on Windows).
+## Development
 
 ```bash
-git clone https://github.com/thehackerwire/exposed-doors
-cd exposed-doors
-wails build            # produces build/bin/exposed-doors.app (or .exe)
-wails dev              # hot-reload development
+wails dev              # hot-reload development (Go + frontend)
+go test ./...          # run CLI tests (no frontend/dist required)
 ```
 
-Cross-compile from any platform, for example a universal macOS binary:
+Build a universal macOS binary (Apple Silicon + Intel):
 
 ```bash
 wails build -platform darwin/universal
@@ -174,8 +193,11 @@ wails build -platform darwin/universal
 
 The frontend runs without the Go backend too, with a bundled mock report, for UI work in a plain browser: `cd frontend && npm run dev`.
 
+See [docs/help.md](docs/help.md#13-building-and-developing) for full build and test commands.
+
 ## Roadmap
 
+- [ ] Signed prebuilt releases (macOS, Linux, Windows)
 - [ ] Remote targets over SSH (run the CLI on a host, render the JSON locally)
 - [ ] Diff two scans to show what changed since last time
 - [ ] Homebrew tap and AUR package

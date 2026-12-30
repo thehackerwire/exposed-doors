@@ -33,12 +33,20 @@ It ships as a **desktop application** (macOS, Linux, Windows) and the **same bin
 
 ### Desktop
 
-1. Download the build for your platform from the [Releases](https://github.com/thehackerwire/exposed-doors/releases) page (see the README for the artifact list).
-2. Open the app. The first scan starts automatically and finishes in a few seconds.
+1. Build the desktop app from source with `wails build` (see [section 13](#13-building-and-developing) for prerequisites and commands).
+2. Open the built app from `build/bin/`. The first scan starts automatically and finishes in a few seconds.
 3. Read the **Exposure Score** block at the top of the report, then the **Findings** list for what to fix.
 4. Use **Export** (toolbar) to save the report as JSON, CSV, HTML or text.
 
 ### Command line
+
+Install the CLI directly with Go 1.26+ (no Node.js, Wails, or WebKit needed):
+
+```bash
+go install github.com/thehackerwire/exposed-doors@latest
+```
+
+Then run:
 
 ```bash
 exposed-doors --scan                      # text report on stdout
@@ -55,18 +63,15 @@ exposed-doors --scan -q -format csv >> audit.csv   # append to a file, no progre
 
 | Platform | Requirement |
 |---|---|
-| macOS | 10.13 or newer. Apple Silicon and Intel are both covered by the universal build. |
-| Linux | Any modern distribution with WebKitGTK 4.0 (Debian/Ubuntu: `libgtk-3-dev libwebkit2gtk-4.0-0`; Fedora: `webkit2gtk4.0`), glibc. Ships as AppImage and `.deb`. |
-| Windows | Windows 10 or 11 with the WebView2 runtime (pre-installed on current Windows 10/11; otherwise install it from Microsoft). Ships as a portable `.zip`; no installer, no registry changes. |
+| macOS | 10.13 or newer. Built from source with Xcode Command Line Tools (Apple Silicon and Intel both supported; use `-platform darwin/universal` for a universal bundle). |
+| Linux | Any modern distribution with WebKitGTK 4.0 (Debian/Ubuntu: `libgtk-3-dev libwebkit2gtk-4.0-dev`; Fedora: `gtk3-devel webkit2gtk4.0-devel`), glibc. Built from source with Wails. |
+| Windows | Windows 10 or 11 with the WebView2 runtime (pre-installed on current Windows 10/11; otherwise install it from Microsoft). Built from source with Wails. |
 
 Disk footprint is roughly 15-25 MB. Memory use is that of the system webview.
 
 ### First launch notes
 
 - **macOS — Local Network permission.** The first time UPnP/SSDP discovery runs, macOS asks *"Allow exposed-doors to find devices on local networks?"*. This is the standard privacy prompt for anything that talks to the LAN. **Allow** to get UPnP device discovery; **Don't Allow** is fine too, the rest of the audit works and the UPnP section simply stays empty. You can change the answer later in *System Settings > Privacy & Security > Local Network*.
-- **macOS — Gatekeeper.** Downloads are not notarised yet. The first time you open the app macOS may say it cannot verify the developer. Right-click the app > **Open** > **Open**, or run `xattr -d com.apple.quarantine /Applications/exposed-doors.app` once.
-- **Windows — SmartScreen.** Because the executable is not signed, Windows may show *"Windows protected your PC"*. Click **More info > Run anyway**.
-- **Linux — AppImage.** Make it executable first: `chmod +x exposed-doors*.AppImage`.
 
 ### Window layout
 
@@ -599,9 +604,9 @@ exposed-doors --scan -format json -q | jq '.shares[] | select(.enabled and .gues
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| `exposed-doors: command not found` after `go install` | Go's bin directory is not on your `PATH` | Add `$(go env GOPATH)/bin` (usually `~/go/bin`) to your shell `PATH`. |
+| Running `exposed-doors` prints `CLI-only build` | Installed via `go install`, which builds the pure-Go CLI without the Wails desktop UI | Run `exposed-doors --scan` for CLI usage, or build the desktop app with `wails build` (see [section 13](#13-building-and-developing)). |
 | macOS: *"Allow exposed-doors to find devices on local networks?"* | Standard macOS privacy prompt triggered by SSDP discovery | Allow it for UPnP discovery, or decline; everything else works either way. Change later under System Settings > Privacy & Security > Local Network. |
-| macOS: *"exposed-doors can't be opened because Apple cannot check it for malicious software"* | Download not notarised | Right-click > Open > Open, or `xattr -d com.apple.quarantine /Applications/exposed-doors.app`. |
-| Windows: *"Windows protected your PC"* | Unsigned executable | More info > Run anyway. |
 | Console: `Elevated scan failed: ... syntax error ... (-2741)` | Fixed in this version; earlier builds passed the command to AppleScript with the wrong quoting | Update to the current build. |
 | Console: `Elevated scan cancelled at the system prompt` | You dismissed the password / UAC / polkit dialog | Nothing went wrong; the previous report is still shown. Click **Admin** again to retry. |
 | Linux: `pkexec is not available` | No PolicyKit on the machine (common on servers) | Run `sudo exposed-doors --scan` in a terminal, or run the whole app with `sudo`. |
@@ -619,16 +624,55 @@ exposed-doors --scan -format json -q | jq '.shares[] | select(.enabled and .gues
 
 ## 13. Building and developing
 
-Requirements: Go 1.26+, Node.js 20+, the [Wails v2 CLI](https://wails.io/docs/gettingstarted/installation) and the platform webview.
+Exposed Doors is currently distributed as source code (signed prebuilt releases are planned for a future version).
+
+### Install the CLI only
+
+Requires only [Go 1.26+](https://go.dev/dl) (no Node.js, Wails, or WebKit dependencies):
 
 ```bash
-git clone https://github.com/thehackerwire/exposed-doors
+go install github.com/thehackerwire/exposed-doors@latest
+```
+
+Ensure `$(go env GOPATH)/bin` is on your `PATH`. Running the CLI-only binary without flags prints usage and reminds you that it was built without the desktop UI.
+
+### Build the desktop app from source
+
+Requirements:
+
+- [Go 1.26+](https://go.dev/dl)
+- [Node.js 20+](https://nodejs.org)
+- [Wails v2 CLI](https://wails.io/docs/gettingstarted/installation): `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
+- Platform webview toolchain:
+  - **macOS:** Xcode Command Line Tools (`xcode-select --install`)
+  - **Linux (Debian/Ubuntu):** `sudo apt install libgtk-3-dev libwebkit2gtk-4.0-dev`
+  - **Linux (Fedora):** `sudo dnf install gtk3-devel webkit2gtk4.0-devel`
+  - **Windows:** [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (pre-installed on current Windows 10/11)
+
+Clone and build:
+
+```bash
+git clone https://github.com/thehackerwire/exposed-doors.git
 cd exposed-doors
 
 wails build                        # production build -> build/bin/ (also creates frontend/dist)
 wails build -platform darwin/universal
 wails dev                          # hot-reload development (Go + frontend)
+```
 
+Outputs:
+
+| Platform | Path |
+|---|---|
+| macOS | `build/bin/exposed-doors.app` |
+| Linux | `build/bin/exposed-doors` |
+| Windows | `build/bin/exposed-doors.exe` |
+
+The desktop binary also includes the full CLI (`--scan`, `--version`, etc.).
+
+### Checks and tests
+
+```bash
 go vet ./... && go test ./...      # CLI-only build (no frontend/dist required)
 go vet -tags desktop,production ./... && go test -tags desktop,production ./...  # desktop build (after wails build; on macOS prefix with CGO_LDFLAGS="-framework UniformTypeIdentifiers")
 GOOS=linux go vet ./internal/... && GOOS=windows go vet ./internal/...
