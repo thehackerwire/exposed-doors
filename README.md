@@ -56,13 +56,23 @@ Built for sysadmins hardening a laptop, auditors who need an exportable snapshot
 
 Exposed Doors is currently distributed as **source code** (signed prebuilt releases are planned for a future version).
 
-### CLI (Go)
+### UI + CLI (Go — recommended)
 
-Install the command-line scanner with a single command. Only [Go 1.26+](https://go.dev/dl) is required — no Node.js, Wails, or WebKit dependencies:
+Install both the graphical UI and CLI with a single command. Only [Go 1.26+](https://go.dev/dl) is required — no Node.js, Wails, or WebKit dependencies:
 
 ```bash
 go install github.com/thehackerwire/exposed-doors@latest
 ```
+
+Then run:
+
+```bash
+exposed-doors                # opens the graphical UI in your browser
+exposed-doors --scan         # runs the CLI report directly in the terminal
+exposed-doors --web -no-open # starts the UI server without opening a browser (e.g. SSH)
+```
+
+The UI server binds to `127.0.0.1` on a random port and requires a per-launch random session token (exchanged for an `HttpOnly`, `SameSite=Strict` cookie), so other browser tabs and hosts on the network cannot access it.
 
 If you get `command not found: exposed-doors`, add Go's bin directory to your `PATH`:
 
@@ -79,9 +89,29 @@ echo 'export PATH="$(go env GOPATH)/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
 [Environment]::SetEnvironmentVariable("Path", $env:Path + ";" + (go env GOPATH) + "\bin", "User")
 ```
 
-You can also run it directly without changing `PATH` via `~/go/bin/exposed-doors --scan`.
+You can also run it directly without changing `PATH` via `~/go/bin/exposed-doors`.
 
-### Desktop app (build from source)
+**Update & uninstall:**
+
+Re-run `go install github.com/thehackerwire/exposed-doors@latest` at any time to update — it overwrites the previous binary automatically.
+
+To uninstall completely:
+
+```bash
+# macOS / Linux
+rm "$(go env GOPATH)/bin/exposed-doors"
+```
+
+```powershell
+# Windows (PowerShell)
+Remove-Item "$(go env GOPATH)\bin\exposed-doors.exe"
+```
+
+Optionally delete your saved settings and last report from `~/Library/Application Support/exposed-doors` (macOS), `~/.config/exposed-doors` (Linux), or `%AppData%\exposed-doors` (Windows).
+
+### Native desktop window (optional, Wails)
+
+If you prefer a standalone native window (`.app` / `.exe`) instead of a browser tab, build with Wails:
 
 **Prerequisites:**
 
@@ -102,7 +132,7 @@ cd exposed-doors
 wails build
 ```
 
-This creates the desktop app in `build/bin/`:
+This creates the native app in `build/bin/`:
 
 | Platform | Output |
 |---|---|
@@ -117,9 +147,14 @@ The desktop binary also includes the full CLI (`--scan`, `--version`, etc.).
 ## CLI usage
 
 ```
-exposed-doors                 Launch the desktop app
+exposed-doors                 Launch the UI in your browser
+exposed-doors --web [flags]   Launch the UI with custom server options
 exposed-doors --scan [flags]  Audit this host and print the report
 exposed-doors --version       Print the version and exit
+
+Web flags:
+  -addr string     listen address (default "127.0.0.1:0")
+  -no-open         do not open the browser automatically
 
 Scan flags:
   -format string   output format: txt, json, csv or html (default "txt")

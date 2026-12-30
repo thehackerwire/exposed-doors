@@ -11,14 +11,19 @@ import (
 	"github.com/thehackerwire/exposed-doors/internal/scanner"
 )
 
-const version = "1.0.1"
+const version = "1.0.2"
 
 const usage = `exposed-doors %s - what does this machine expose?
 
 Usage:
-  exposed-doors                 Launch the desktop app
+  exposed-doors                 Launch the UI in your browser
+  exposed-doors --web [flags]   Launch the UI with custom server options
   exposed-doors --scan [flags]  Audit this host and print the report
   exposed-doors --version       Print the version and exit
+
+Web flags:
+  -addr string     listen address (default "127.0.0.1:0")
+  -no-open         do not open the browser automatically
 
 Scan flags:
   -format string   output format: txt, json, csv or html (default "txt")
@@ -29,6 +34,8 @@ Scan flags:
   -q               suppress progress output
 
 Examples:
+  exposed-doors
+  exposed-doors --web -no-open
   exposed-doors --scan
   exposed-doors --scan -format json -out report.json
   exposed-doors --scan -format html -q > report.html
@@ -63,11 +70,27 @@ func handleCLI(args []string) bool {
 		return true
 	}
 
+	hasWeb := false
 	hasScan := false
 	for _, a := range args {
+		if a == "--web" || a == "-web" {
+			hasWeb = true
+		}
 		if a == "--scan" || a == "-scan" {
 			hasScan = true
 		}
+	}
+	if hasWeb {
+		fs := flag.NewFlagSet("exposed-doors", flag.ContinueOnError)
+		fs.Usage = func() { printUsage(os.Stderr) }
+		_ = fs.Bool("web", true, "launch the local web UI")
+		addr := fs.String("addr", "127.0.0.1:0", "listen address")
+		noOpen := fs.Bool("no-open", false, "do not open the browser automatically")
+		if err := fs.Parse(args); err != nil {
+			os.Exit(2)
+		}
+		runWebUI(*addr, !*noOpen)
+		return true
 	}
 	if !hasScan {
 		if strings.HasPrefix(args[0], "-") {

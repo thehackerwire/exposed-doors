@@ -31,22 +31,21 @@ It ships as a **desktop application** (macOS, Linux, Windows) and the **same bin
 
 ## 1. Quick start
 
-### Desktop
+### UI + CLI (recommended)
 
-1. Build the desktop app from source with `wails build` (see [section 13](#13-building-and-developing) for prerequisites and commands).
-2. Open the built app from `build/bin/`. The first scan starts automatically and finishes in a few seconds.
-3. Read the **Exposure Score** block at the top of the report, then the **Findings** list for what to fix.
-4. Use **Export** (toolbar) to save the report as JSON, CSV, HTML or text.
-
-### Command line
-
-Install the CLI directly with Go 1.26+ (no Node.js, Wails, or WebKit needed):
+Install with Go 1.26+ (no Node.js, Wails, or WebKit needed):
 
 ```bash
 go install github.com/thehackerwire/exposed-doors@latest
 ```
 
-Then run:
+Launch the graphical UI in your browser:
+
+```bash
+exposed-doors
+```
+
+Or run the CLI directly:
 
 ```bash
 exposed-doors --scan                      # text report on stdout
@@ -54,6 +53,8 @@ exposed-doors --scan -format json         # machine-readable
 exposed-doors --scan -format html -out report.html
 exposed-doors --scan -q -format csv >> audit.csv   # append to a file, no progress noise
 ```
+
+To build the optional standalone native desktop window instead, run `wails build` (see [section 13](#13-building-and-developing)) and open the app from `build/bin/`.
 
 ---
 
@@ -539,10 +540,15 @@ Both files are written atomically (write to a temporary file, then rename), so a
 ## 10. CLI reference
 
 ```
-exposed-doors                 Launch the desktop app
+exposed-doors                 Launch the UI in your browser (or native window if built with Wails)
+exposed-doors --web [flags]   Launch the local web UI with custom options
 exposed-doors --scan [flags]  Audit this host and print the report
 exposed-doors --version       Print the version and exit
 exposed-doors --help          Show this help
+
+Web flags:
+  -addr string     listen address (default "127.0.0.1:0")
+  -no-open         do not open the browser automatically
 
 Scan flags:
   -format string   output format: txt, json, csv or html (default "txt")
@@ -605,7 +611,7 @@ exposed-doors --scan -format json -q | jq '.shares[] | select(.enabled and .gues
 | Symptom | Cause | Fix |
 |---|---|---|
 | `exposed-doors: command not found` after `go install` | Go's bin directory is not on your `PATH` | Add `$(go env GOPATH)/bin` (usually `~/go/bin`) to your shell `PATH`. |
-| Running `exposed-doors` prints `CLI-only build` | Installed via `go install`, which builds the pure-Go CLI without the Wails desktop UI | Run `exposed-doors --scan` for CLI usage, or build the desktop app with `wails build` (see [section 13](#13-building-and-developing)). |
+| Running `exposed-doors` opens a browser tab instead of a standalone window | Installed via `go install`, which launches the embedded local web UI | This is the default for `go install` (no Node/Wails/WebKit required). For a standalone native window, build with `wails build` (see [section 13](#13-building-and-developing)). |
 | macOS: *"Allow exposed-doors to find devices on local networks?"* | Standard macOS privacy prompt triggered by SSDP discovery | Allow it for UPnP discovery, or decline; everything else works either way. Change later under System Settings > Privacy & Security > Local Network. |
 | Console: `Elevated scan failed: ... syntax error ... (-2741)` | Fixed in this version; earlier builds passed the command to AppleScript with the wrong quoting | Update to the current build. |
 | Console: `Elevated scan cancelled at the system prompt` | You dismissed the password / UAC / polkit dialog | Nothing went wrong; the previous report is still shown. Click **Admin** again to retry. |
@@ -626,12 +632,20 @@ exposed-doors --scan -format json -q | jq '.shares[] | select(.enabled and .gues
 
 Exposed Doors is currently distributed as source code (signed prebuilt releases are planned for a future version).
 
-### Install the CLI only
+### Install the UI + CLI (Go)
 
 Requires only [Go 1.26+](https://go.dev/dl) (no Node.js, Wails, or WebKit dependencies):
 
 ```bash
 go install github.com/thehackerwire/exposed-doors@latest
+```
+
+Then run:
+
+```bash
+exposed-doors                # opens the graphical UI in your browser
+exposed-doors --scan         # runs the CLI report directly in the terminal
+exposed-doors --web -no-open # starts the UI server without opening a browser (e.g. SSH)
 ```
 
 If you get `command not found: exposed-doors`, add Go's bin directory to your `PATH`:
@@ -649,11 +663,29 @@ echo 'export PATH="$(go env GOPATH)/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
 [Environment]::SetEnvironmentVariable("Path", $env:Path + ";" + (go env GOPATH) + "\bin", "User")
 ```
 
-You can also run it directly without changing `PATH` via `~/go/bin/exposed-doors --scan`.
+You can also run it directly without changing `PATH` via `~/go/bin/exposed-doors`.
 
-Running the CLI-only binary without flags prints usage and reminds you that it was built without the desktop UI.
+Running `exposed-doors` with no flags starts a loopback-only (`127.0.0.1`), token-protected local HTTP+SSE server serving the embedded `frontend/dist` Svelte UI and opens it in your default browser.
 
-### Build the desktop app from source
+**Update & uninstall:**
+
+Re-run `go install github.com/thehackerwire/exposed-doors@latest` at any time to update — it overwrites the previous binary automatically.
+
+To uninstall completely:
+
+```bash
+# macOS / Linux
+rm "$(go env GOPATH)/bin/exposed-doors"
+```
+
+```powershell
+# Windows (PowerShell)
+Remove-Item "$(go env GOPATH)\bin\exposed-doors.exe"
+```
+
+To also remove saved settings and the last report, delete the config directory listed in [section 9](#9-settings-and-data-files).
+
+### Build the native desktop window (optional, Wails)
 
 Requirements:
 
@@ -690,11 +722,12 @@ The desktop binary also includes the full CLI (`--scan`, `--version`, etc.).
 ### Checks and tests
 
 ```bash
-go vet ./... && go test ./...      # CLI-only build (no frontend/dist required)
+go vet ./... && go test ./...      # default build (web UI + CLI)
 go vet -tags desktop,production ./... && go test -tags desktop,production ./...  # desktop build (after wails build; on macOS prefix with CGO_LDFLAGS="-framework UniformTypeIdentifiers")
 GOOS=linux go vet ./internal/... && GOOS=windows go vet ./internal/...
 
 cd frontend && npm ci && npm run check   # svelte-check (0 errors expected)
+cd frontend && npm run build             # rebuild committed frontend/dist after UI changes
 cd frontend && npm run dev               # UI with mock backend at http://127.0.0.1:5173
 ```
 
@@ -702,10 +735,12 @@ cd frontend && npm run dev               # UI with mock backend at http://127.0.
 
 | Path | Contents |
 |---|---|
-| `main.go` | Entry point, CLI flag handling, helper mode |
-| `desktop.go`, `desktop_cli.go` | Wails desktop launcher (build-tagged) and CLI-only fallback |
-| `assets_embed.go`, `assets_stub.go` | `frontend/dist` embed (production tag) and empty stub for dev/bindings |
-| `app.go` | Wails-bound methods (settings, scan, elevated scan, export, clipboard, dialogs), event emission |
+| `main.go` | Entry point, `--web` / `--scan` CLI flag handling, helper mode |
+| `core.go` | Shared backend logic (settings, scan orchestration, elevation, export, copy, URL allow-list) |
+| `webui.go` | Loopback-only, token-authenticated local HTTP + SSE server for the embedded Svelte UI |
+| `assets.go` | `//go:embed all:frontend/dist` bundle used by both the local web UI and Wails |
+| `desktop.go`, `desktop_cli.go` | Wails native window launcher (build-tagged) and default local web UI launcher |
+| `app.go` | Wails-bound wrapper delegating to `Core` |
 | `elevate_*.go` | Platform and quoting helpers for the elevated helper (window hiding on Windows) |
 | `internal/scanner/scanner.go` | Scan orchestration, host collection, process lookup |
 | `internal/scanner/network.go` | Interfaces, listeners, address classification, service names |

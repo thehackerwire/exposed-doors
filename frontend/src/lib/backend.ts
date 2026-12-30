@@ -3,6 +3,7 @@ import { buildMockReport } from './mock';
 
 export interface Backend {
   mock: boolean;
+  canPickFolder?: boolean;
   getSettings(): Promise<Settings>;
   saveSettings(s: Settings): Promise<void>;
   getReport(): Promise<Report | null>;
@@ -32,6 +33,7 @@ function realBackend(go: Record<string, (...a: unknown[]) => Promise<unknown>>, 
   };
   return {
     mock: false,
+    canPickFolder: true,
     getSettings: () => call<Settings>('GetSettings'),
     saveSettings: (s) => call<void>('SaveSettings', s),
     getReport: () => call<Report | null>('GetReport'),
@@ -47,6 +49,130 @@ function realBackend(go: Record<string, (...a: unknown[]) => Promise<unknown>>, 
     platform: () => call<string>('Platform'),
     configDir: () => call<string>('ConfigDir'),
     onEvent: (name, cb) => runtime.EventsOnMultiple(name, cb, -1),
+  };
+}
+
+interface WebInfo {
+  mode: string;
+  version: string;
+  platform: string;
+  configDir: string;
+}
+
+const allowedHosts = new Set(['thehackerwire.com', 'github.com', 'wails.io']);
+
+function webBackend(info: WebInfo): Backend {
+  let es: EventSource | null = null;
+  const ensureES = () => {
+    if (!es) {
+      es = new EventSource('/api/events', { withCredentials: true });
+    }
+    return es;
+  };
+
+  async function req<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await fetch(path, { credentials: 'same-origin', ...init });
+    if (!res.ok) {
+      let msg = `${res.status} ${res.statusText}`;
+      try {
+        const body = (await res.json()) as { error?: string };
+        if (body.error) msg = body.error;
+      } catch {
+        // ignore non-JSON error body
+      }
+      throw new Error(msg);
+    }
+    if (res.status === 204) return undefined as T;
+    return (await res.json()) as T;
+  }
+
+  return {
+    mock: false,
+    canPickFolder: false,
+    getSettings: () => req<Settings>('/api/settings'),
+    saveSettings: (s) =>
+      req<void>('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(s),
+      }),
+    getReport: () => req<Report | null>('/api/report'),
+    scan: (opts) =>
+      req<Report>('/api/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts),
+      }),
+    scanElevated: (opts) =>
+      req<Report>('/api/scan-elevated', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts),
+      }),
+    clearReport: () => req<void>('/api/report', { method: 'DELETE' }),
+    exportReport: async (kind) => {
+      const res = await fetch(`/api/export?format=${encodeURIComponent(kind)}`, { credentials: 'same-origin' });
+      if (!res.ok) {
+        let msg = `${res.status} ${res.statusText}`;
+        try {
+          const body = (await res.json()) as { error?: string };
+          if (body.error) msg = body.error;
+        } catch {
+          // ignore
+        }
+        throw new Error(msg);
+      }
+      const disp = res.headers.get('Content-Disposition') ?? '';
+      const match = /filename="([^"]+)"/.exec(disp);
+      const filename = match?.[1] ?? `exposed-doors-report.${kind}`;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return filename;
+    },
+    copy: async (kind) => {
+      const { text } = await req<{ text: string }>(`/api/copy?kind=${encodeURIComponent(kind)}`);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    },
+    pickFolder: async () => '',
+    openURL: async (raw) => {
+      const u = new URL(raw);
+      if (u.protocol !== 'https:') throw new Error('only https links can be opened');
+      if (!allowedHosts.has(u.hostname) && !u.hostname.endsWith('.github.com')) {
+        throw new Error('link is not on the allow-list');
+      }
+      window.open(raw, '_blank', 'noopener,noreferrer');
+    },
+    getLogs: () => req<string[]>('/api/logs'),
+    version: async () => info.version,
+    platform: async () => info.platform,
+    configDir: async () => info.configDir,
+    onEvent: (name, cb) => {
+      ensureES().addEventListener(name, (e) => {
+        try {
+          cb(JSON.parse((e as MessageEvent).data));
+        } catch {
+          cb((e as MessageEvent).data);
+        }
+      });
+    },
   };
 }
 
@@ -97,6 +223,7 @@ function mockBackend(): Backend {
   };
   return {
     mock: true,
+    canPickFolder: true,
     getSettings: async () => ({ ...settings }),
     saveSettings: async (s) => {
       Object.assign(settings, s);
@@ -140,9 +267,26 @@ export async function initBackend(): Promise<Backend> {
   if (w.go?.main?.App) {
     const [go, runtime] = await Promise.all([import('../../wailsjs/go/main/App'), import('../../wailsjs/runtime/runtime')]);
     instance = realBackend(go as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>, runtime as unknown as { EventsOnMultiple: (n: string, cb: EventHandler, max: number) => void });
-  } else {
-    instance = mockBackend();
+    return instance;
   }
+  try {
+    const res = await fetch('/api/info', { credentials: 'same-origin' });
+    if (res.ok) {
+      const info = (await res.json()) as Partial<WebInfo>;
+      if (info.mode === 'web' && info.version && info.platform) {
+        instance = webBackend({
+          mode: 'web',
+          version: info.version,
+          platform: info.platform,
+          configDir: info.configDir ?? '',
+        });
+        return instance;
+      }
+    }
+  } catch {
+    // not served by the local Go web backend; fall back to mock mode
+  }
+  instance = mockBackend();
   return instance;
 }
 

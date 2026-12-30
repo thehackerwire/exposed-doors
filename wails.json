@@ -12,7 +12,7 @@
   },
   "info": {
     "productName": "Exposed Doors",
-    "productVersion": "1.0.1",
+    "productVersion": "1.0.2",
     "companyName": "The Hacker Wire",
     "comments": "What does this machine expose? Listening ports, firewall, shares and UPnP - scored.",
     "copyright": "Copyright © 2026 The Hacker Wire",

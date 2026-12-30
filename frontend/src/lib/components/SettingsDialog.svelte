@@ -97,13 +97,15 @@
       <span class="lbl">UPnP discovery timeout (ms)</span>
       <input type="number" min="500" max="10000" step="250" bind:value={draft.options.upnpTimeoutMs} />
     </div>
-    <div class="group grow">
-      <span class="lbl">Default export folder</span>
-      <div class="inline">
-        <input type="text" bind:value={draft.lastExportDir} placeholder="Ask every time" />
-        <button class="btn" onclick={browse}>Browse…</button>
+    {#if backend().canPickFolder !== false}
+      <div class="group grow">
+        <span class="lbl">Default export folder</span>
+        <div class="inline">
+          <input type="text" bind:value={draft.lastExportDir} placeholder="Ask every time" />
+          <button class="btn" onclick={browse}>Browse…</button>
+        </div>
       </div>
-    </div>
+    {/if}
   </div>
 
   {#if configDir}
