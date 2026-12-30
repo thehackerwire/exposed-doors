@@ -629,8 +629,8 @@ wails build                        # production build -> build/bin/ (also create
 wails build -platform darwin/universal
 wails dev                          # hot-reload development (Go + frontend)
 
-go vet ./... && go test ./...      # after a build: the Go binary embeds frontend/dist,
-                                   # so vet/test need it to exist (fresh clones don't have it)
+go vet ./... && go test ./...      # CLI-only build (no frontend/dist required)
+go vet -tags desktop,production ./... && go test -tags desktop,production ./...  # desktop build (after wails build; on macOS prefix with CGO_LDFLAGS="-framework UniformTypeIdentifiers")
 GOOS=linux go vet ./internal/... && GOOS=windows go vet ./internal/...
 
 cd frontend && npm ci && npm run check   # svelte-check (0 errors expected)
@@ -641,9 +641,11 @@ cd frontend && npm run dev               # UI with mock backend at http://127.0.
 
 | Path | Contents |
 |---|---|
-| `main.go` | Entry point, CLI flag handling, helper mode, Wails window options |
+| `main.go` | Entry point, CLI flag handling, helper mode |
+| `desktop.go`, `desktop_cli.go` | Wails desktop launcher (build-tagged) and CLI-only fallback |
+| `assets_embed.go`, `assets_stub.go` | `frontend/dist` embed (production tag) and empty stub for dev/bindings |
 | `app.go` | Wails-bound methods (settings, scan, elevated scan, export, clipboard, dialogs), event emission |
-| `elevate_*.go` | Platform helpers for the elevated helper (window hiding on Windows) |
+| `elevate_*.go` | Platform and quoting helpers for the elevated helper (window hiding on Windows) |
 | `internal/scanner/scanner.go` | Scan orchestration, host collection, process lookup |
 | `internal/scanner/network.go` | Interfaces, listeners, address classification, service names |
 | `internal/scanner/firewall_*.go`, `shares_*.go`, `platform_*.go` | Per-OS data sources (build tags `darwin`, `linux`, `windows`) |

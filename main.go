@@ -1,7 +1,6 @@
 package main
 
 import (
-	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -9,17 +8,10 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-
 	"github.com/thehackerwire/exposed-doors/internal/scanner"
 )
 
-//go:embed all:frontend/dist
-var assets embed.FS
-
-const version = "1.0.0"
+const version = "1.0.1"
 
 const usage = `exposed-doors %s - what does this machine expose?
 
@@ -53,26 +45,7 @@ func main() {
 		}
 	}
 
-	app := NewApp(version)
-	err := wails.Run(&options.App{
-		Title:            "Exposed Doors",
-		Width:            1200,
-		Height:           840,
-		MinWidth:         960,
-		MinHeight:        640,
-		AssetServer:      &assetserver.Options{Assets: assets},
-		BackgroundColour: &options.RGBA{R: 27, G: 31, B: 39, A: 1},
-		OnStartup:        app.startup,
-		OnDomReady:       app.domReady,
-		OnBeforeClose:    app.beforeClose,
-		Bind: []interface{}{
-			app,
-		},
-	})
-	if err != nil {
-		println("Error:", err.Error())
-		os.Exit(1)
-	}
+	runDesktop()
 }
 
 // handleCLI runs the command-line interface when the binary is invoked with
