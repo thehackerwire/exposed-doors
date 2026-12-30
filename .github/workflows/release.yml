@@ -11,7 +11,8 @@ env:
 
 jobs:
   macos:
-    runs-on: macos-latest
+    # arm64 hosted runners are often queue-limited; a universal build works the same on Intel
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
