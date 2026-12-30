@@ -634,7 +634,24 @@ Requires only [Go 1.26+](https://go.dev/dl) (no Node.js, Wails, or WebKit depend
 go install github.com/thehackerwire/exposed-doors@latest
 ```
 
-Ensure `$(go env GOPATH)/bin` is on your `PATH`. Running the CLI-only binary without flags prints usage and reminds you that it was built without the desktop UI.
+If you get `command not found: exposed-doors`, add Go's bin directory to your `PATH`:
+
+```bash
+# macOS (zsh)
+echo 'export PATH="$(go env GOPATH)/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
+
+# Linux (bash)
+echo 'export PATH="$(go env GOPATH)/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
+```
+
+```powershell
+# Windows (PowerShell, then open a new terminal)
+[Environment]::SetEnvironmentVariable("Path", $env:Path + ";" + (go env GOPATH) + "\bin", "User")
+```
+
+You can also run it directly without changing `PATH` via `~/go/bin/exposed-doors --scan`.
+
+Running the CLI-only binary without flags prints usage and reminds you that it was built without the desktop UI.
 
 ### Build the desktop app from source
 

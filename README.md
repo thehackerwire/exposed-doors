@@ -64,7 +64,22 @@ Install the command-line scanner with a single command. Only [Go 1.26+](https://
 go install github.com/thehackerwire/exposed-doors@latest
 ```
 
-Make sure `$(go env GOPATH)/bin` is in your `PATH`, then run `exposed-doors --scan`.
+If you get `command not found: exposed-doors`, add Go's bin directory to your `PATH`:
+
+```bash
+# macOS (zsh)
+echo 'export PATH="$(go env GOPATH)/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
+
+# Linux (bash)
+echo 'export PATH="$(go env GOPATH)/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
+```
+
+```powershell
+# Windows (PowerShell, then open a new terminal)
+[Environment]::SetEnvironmentVariable("Path", $env:Path + ";" + (go env GOPATH) + "\bin", "User")
+```
+
+You can also run it directly without changing `PATH` via `~/go/bin/exposed-doors --scan`.
 
 ### Desktop app (build from source)
 
